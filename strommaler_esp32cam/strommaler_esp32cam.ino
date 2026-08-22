@@ -41,12 +41,12 @@ const char *CLAIM_CODE = "8282";
 
 // Brukes dersom det ikke allerede er lagret et nett fra oppsettssiden.
 const char *DEFAULT_WIFI_SSID = "FullFart";
-const char *DEFAULT_WIFI_PASSWORD = "JallaPass11!";
+const char *DEFAULT_WIFI_PASSWORD = "BJOKRI er best!";
 
 // Dersom lagret Wi-Fi ikke virker, lager kameraet dette midlertidige nettet.
 // Koble mobilen til nettet og apne http://10.0.0.1 i nettleseren.
 const char *SETUP_AP_NAME = "STROMMALER-OPPSETT";
-const char *SETUP_AP_PASSWORD = "JallaPass11!";
+const char *SETUP_AP_PASSWORD = "BJOKRI er best!!";
 
 // Standard er ett automatisk bilde per dogn. Kan endres med /interval.
 constexpr uint32_t DEFAULT_AUTO_PHOTO_INTERVAL_MINUTES = 24 * 60;
@@ -107,6 +107,8 @@ long lastTelegramUpdateId = 0;
 
 constexpr unsigned long BOT_POLL_INTERVAL_MS = 4000;
 constexpr unsigned long WIFI_RETRY_INTERVAL_MS = 30000;
+constexpr unsigned long WIFI_CONNECT_TIMEOUT_MS = 20000;
+constexpr unsigned long SETUP_AP_RETRY_INTERVAL_MS = 5UL * 60UL * 1000UL;
 constexpr unsigned long TELEGRAM_HEARTBEAT_INTERVAL_MS = 30000;
 
 // Callbackene brukes av UniversalTelegramBot nar JPEG-bufferet sendes.
@@ -235,13 +237,24 @@ void startWiFiSetupPortal() {
   Serial.println(SETUP_AP_PASSWORD);
   Serial.print("Oppsettsadresse: http://");
   Serial.println(WiFi.softAPIP());
+  Serial.print("Prover lagret Wi-Fi igjen om ");
+  Serial.print(SETUP_AP_RETRY_INTERVAL_MS / 60000);
+  Serial.println(" minutter.");
 
-  while (!setupCredentialsReceived) {
+  const unsigned long setupStartedAt = millis();
+  while (!setupCredentialsReceived &&
+         millis() - setupStartedAt < SETUP_AP_RETRY_INTERVAL_MS) {
     setupServer.handleClient();
     delay(10);
   }
 
-  delay(1000);
+  if (setupCredentialsReceived) {
+    // Gi nettleseren tid til a motta bekreftelsen for AP-et stoppes.
+    delay(1000);
+  } else {
+    Serial.println("Oppsettsperioden er over. Prover lagret Wi-Fi igjen.");
+  }
+
   setupServer.stop();
   WiFi.softAPdisconnect(true);
   delay(300);
@@ -264,7 +277,8 @@ bool connectToSavedWiFi() {
   Serial.print("Forsoker Wi-Fi ");
   Serial.print(ssid);
   const unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < 20000) {
+  while (WiFi.status() != WL_CONNECTED &&
+         millis() - start < WIFI_CONNECT_TIMEOUT_MS) {
     Serial.print('.');
     delay(500);
   }
